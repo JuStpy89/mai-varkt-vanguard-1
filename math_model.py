@@ -7,9 +7,9 @@ MU_KERBIN = 3.53e12            # гравитационный параметр �
 R_KERBIN = 600_000             # радиус Кербина (м)
 g0 = 9.81                      # стандартное ускорение свободного падения (м/с^2)
 MASS_KERBIN = 5.29e22          # масса Кербина (кг)
-rho0 = 1.225                   # плотность на уровне моря (кг/м^3)
+rho0 = 1.225                   # плотность атмосферы на уровне моря (кг/м^3)
 H = 5600                       # шкала высоты (м)
-C_d = 0.3                      # коэффициент сопротивления (безмерная величина)
+C_d = 0.5                      # коэффициент сопротивления (безмерная величина)
 S = 0.25 * np.pi * (1.3)**2    # площадь поперечного сечения (м^2)
 mass = 15_097                  # начальная масса ракеты (кг)
 
@@ -26,8 +26,10 @@ stage1 = {
 stage2 = {
     "dry": 1600,
     "fuel": 3000,
-    "isp": 345,
-    "thrust": 60_000,
+    "isp_sl": 85,
+    "isp_vac": 345,
+    "thrust_sl": 14_780,
+    "thrust_vac": 60_000,
     "t": 169,
 }
 
@@ -63,16 +65,14 @@ def model(t, state):
 
     pitch = calculate_pitch(h)
 
+    p = np.exp(-h / H) # атмосферное давление
+
     if t <= 117: # работа I ступени
         m_dot = stage1["fuel"] / stage1["t"]
-        if h < 15_000:
-            frac = h / 15_000
-            isp = stage1["isp_sl"] + frac * (stage1["isp_vac"] - stage1["isp_sl"])
-        else:
-            isp = stage1["isp_vac"]
-    elif 119 < t < 188: # работа II ступени
+        isp = stage1["isp_vac"] + (stage1["isp_sl"] - stage1["isp_vac"]) * p
+    elif 118 < t <= 188: # работа II ступени
         m_dot = stage2["fuel"] / stage2["t"]
-        isp = stage2["isp"]
+        isp = stage2["isp_vac"] + (stage2["isp_sl"] - stage2["isp_vac"]) * p
     else:
         m_dot = 0
         isp = 0
@@ -104,7 +104,7 @@ sol = solve_ivp(model, [0, 117], initial_state, method="RK45", max_step=0.1)
 
 initial_state2 = sol.y[:, -1]
 initial_state2[4] -= stage1["dry"]
-sol2 = solve_ivp(model, [117, 320], initial_state2, method="RK45", max_step=0.1)
+sol2 = solve_ivp(model, [117, 350], initial_state2, method="RK45", max_step=0.1)
 
 t_mod = np.concatenate((sol.t, sol2.t))
 x_mod = np.concatenate((sol.y[0], sol2.y[0]))
@@ -118,10 +118,10 @@ h_mod = r_mod - R_KERBIN
 v_mod = np.sqrt(v_x_mod**2 + v_y_mod**2)
 
 data_ksp = pd.read_csv("data_ksp.csv", sep=";")
-ksp_time = data_ksp["time"][data_ksp.time <= 320]
-ksp_altitude = data_ksp["altitude"][data_ksp.time <= 320]
-ksp_speed = data_ksp["speed"][data_ksp.time <= 320]
-ksp_mass = data_ksp["mass"][data_ksp.time <= 320]
+ksp_time = data_ksp["time"][data_ksp.time <= 350]
+ksp_altitude = data_ksp["altitude"][data_ksp.time <= 350]
+ksp_speed = data_ksp["speed"][data_ksp.time <= 350]
+ksp_mass = data_ksp["mass"][data_ksp.time <= 350]
 
 plt.figure(figsize=(15, 4))
 
